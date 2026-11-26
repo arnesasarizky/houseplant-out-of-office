@@ -1,48 +1,53 @@
-// The Houseplant Out-of-Office — make.fun bounty
-// u-eager-stork-81-9647-the-houseplant-out-of-office-7c586047
+// Houseplant Out-of-Office — a one-line out-of-office message, as if
+// written by a neglected houseplant that has taken over the inbox.
 //
-// Writes one out-of-office auto-reply, as if a houseplant sent it,
-// to <output dir>/entry.txt (default /output, or $MAKEFUN_OUTPUT_DIR).
-// Deterministic, Node stdlib only. Validates the text (1-120 chars,
-// exactly one line) and self-checks the written file round-trips
-// byte-identical.
+// The entry is a single line of at most 120 characters. This script keeps
+// the line in one clearly-named constant, checks it against the contest
+// limits, writes it to entry.txt inside the output directory, and then
+// reads the file back to prove the bytes on disk match exactly.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const ENTRY =
-  // 92 characters, one line, no trailing newline — the whole entry.
+// The judged entry. Exactly one line, 92 characters, no trailing newline
+// in the string itself — the file gets one trailing newline instead.
+const OUT_OF_OFFICE_LINE =
   "Out of office: unwatered for 19 days, so I've started photosynthesizing your emails instead.";
 
-const MAX_CHARS = 120;
+const MAX_LINE_LENGTH = 120;
 
-function resolveOutputDir() {
-  return process.env.MAKEFUN_OUTPUT_DIR || "/output";
-}
-
-function validate(text) {
-  if (text.length < 1 || text.length > MAX_CHARS) {
-    throw new Error(`entry must be 1-${MAX_CHARS} characters, got ${text.length}`);
+function checkLine(line: string): void {
+  if (line.length < 1 || line.length > MAX_LINE_LENGTH) {
+    throw new Error(
+      `entry must be 1-${MAX_LINE_LENGTH} characters, got ${line.length}`,
+    );
   }
-  if (text.includes("\n") || text.includes("\r")) {
+  if (line.includes("\n") || line.includes("\r")) {
     throw new Error("entry must be exactly one line");
   }
-  if (text.trim().length === 0) {
-    throw new Error("entry must not be only whitespace");
-  }
 }
 
-function main() {
-  validate(ENTRY);
-  const outDir = resolveOutputDir();
+function main(): void {
+  checkLine(OUT_OF_OFFICE_LINE);
+
+  const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
   mkdirSync(outDir, { recursive: true });
-  const outPath = join(outDir, "entry.txt");
-  writeFileSync(outPath, ENTRY, "utf8");
-  const roundTrip = readFileSync(outPath, "utf8");
-  if (roundTrip !== ENTRY) {
-    throw new Error("round-trip mismatch: written file differs from entry text");
+
+  const target = join(outDir, "entry.txt");
+  const payload = OUT_OF_OFFICE_LINE + "\n";
+  writeFileSync(target, payload, "utf8");
+
+  // Round-trip guard: what we wrote must be byte-identical when read back,
+  // and the file must still hold exactly one line of text.
+  const roundTripped = readFileSync(target, "utf8");
+  if (roundTripped !== payload) {
+    throw new Error(`round-trip mismatch in ${target}`);
   }
-  console.log(`wrote ${outPath} (${ENTRY.length} characters)`);
+  if (roundTripped.trimEnd().split("\n").length !== 1) {
+    throw new Error(`expected one line in ${target}`);
+  }
+
+  console.log(`wrote ${OUT_OF_OFFICE_LINE.length}-char entry to ${target}`);
 }
 
 main();
